@@ -1,20 +1,21 @@
 # WellLog AI — scanned well-log curve tracing
 
-A reproducible computer-vision pipeline for turning scanned raster well logs into continuous curve polylines. The competition target is the ROGII Wellbore Curves Recognition task, evaluated with Curve-PQ against professional annotations.
+A reproducible computer-vision baseline and submission utility for the ROGII Wellbore Curves Recognition competition.
 
-## Current baseline
+## Competition task
+Return each annotated curve as a separate polyline in source-image pixel coordinates. This is not ordinary segmentation: curves must remain distinct and continuous across long scans. The official Curve-PQ metric matches predicted and annotated curves within a 4-pixel tolerance, with one-to-one matching in 1,600-row windows. Official competition: https://www.kaggle.com/competitions/rogii-2-wellbore-curve-tracing
 
-The repository contains a deterministic grayscale image pipeline:
-1. Load a raster image and preserve original pixel coordinates.
-2. Extract dark curve evidence using local contrast.
-3. Suppress long horizontal grid strokes.
-4. Trace continuous paths with dynamic programming and bounded slope changes.
-5. Export polylines as JSON and optionally render a visual QA overlay.
+## Current implementation
+- Deterministic grayscale/local-contrast evidence extraction.
+- Continuity-constrained dynamic-programming path tracing inside caller-specified track ROIs.
+- Iterative suppression for additional curves.
+- JSON polyline output and optional QA overlay.
+- Official-format submission builder: one CSV row per sample ID, compact JSON curves field, zipped as submission.csv.zip.
+- Validation of IDs, coordinate bounds, curve count and point-count limits.
 
-This is a classical CV baseline, not a trained multi-curve model. It assumes dark curves on a light background and must be validated against the official competition dataset before any score or accuracy claim.
+This is a classical CV baseline, not a trained multi-curve model. No competitive score is claimed until evaluated against the official public validation set using the supplied metric.py.
 
-## Setup
-
+## Setup and tests
 ```bash
 python -m venv .venv
 source .venv/bin/activate
@@ -23,46 +24,24 @@ pip install -e .
 pytest -q
 ```
 
-## Run
-
-Track coordinates are pixel columns in the original image. Repeat --track for multiple tracks.
-
+## Trace a scan
 ```bash
-python -m welllog.trace path/to/well-log.png \
-  --track 120:280 \
-  --track 310:470 \
-  --curves 1 \
-  --max-step 8 \
-  --output outputs/traces.json \
-  --overlay outputs/overlay.png
+python -m welllog.trace path/to/well.png --track 120:280 --curves 1 --output outputs/traces.json --overlay outputs/overlay.png
 ```
+Track boundaries are manual pixel x-ranges. Use the overlay for human QA; an attractive overlay is not a metric score.
 
-The JSON contains image dimensions, track ranges, curve IDs, pixel-coordinate points, and a mean evidence confidence score. The overlay is intended for human QA; it is not a competition submission file unless the official schema explicitly accepts it.
-
-## API
-
-```python
-from welllog.trace import load_gray, trace_track, render_overlay
-
-gray = load_gray("well-log.png")
-curves = trace_track(gray, x0=120, x1=280, curves=1)
+## Build the official submission
+The submission builder expects a JSON object keyed by exact IDs from Kaggle sample_submission.csv. Each value is a list of curves; each curve is a list of [x, y] pairs. Use null between disconnected segments.
+```bash
+python -m welllog.submission --sample /path/sample_submission.csv --predictions outputs/predictions.json --output submission.csv.zip
 ```
+Wells without predictions are included with empty arrays, preserving sample ID order. The ZIP contains exactly one file named submission.csv.
 
-## Competition data and claims
-
-Competition data is subject to Kaggle's terms and competition-specific use restrictions. Download data through the authorized competition interface. Do not commit source images, annotations, or derived private data. No Curve-PQ score is claimed until the official validation set and evaluator have been run.
+## Data and reproducibility
+Download competition data only through the authorized Kaggle competition/dataset interface. The dataset is for competition participation, academic research and education; do not reuse it commercially or commit scans/annotations. Keep data outside Git. Record dataset version, validation split, model/configuration and exact Curve-PQ score for every experiment. Do not report a score unless the official evaluator produced it.
 
 ## Known limitations
-
-- Track boundaries are supplied manually; automatic track detection is not implemented.
-- The current evidence model is tuned for dark curves on light paper.
-- Text, vertical grid lines, overlapping curves, and broken/low-contrast traces can cause errors.
-- Confidence is raw local image evidence, not a calibrated probability.
-- Multiple-curve extraction uses iterative suppression and needs validation against annotated examples.
-
-## Reproducibility
-
-- Deterministic algorithm and explicit CLI parameters.
-- Pixel coordinates remain in the original image coordinate system.
-- Synthetic regression tests cover path accuracy, invalid ROIs, and overlay rendering.
-- Keep dataset version, validation configuration, and evaluator output with any reported metric.
+- Track ROIs are manual; automatic track/curve detection is not implemented.
+- Dark-curve assumptions can fail on colored, dashed, dotted, filled or low-contrast traces.
+- Greedy curve suppression is not a learned instance-linking method and can fragment or merge overlapping paths.
+- No official dataset score is claimed yet.
