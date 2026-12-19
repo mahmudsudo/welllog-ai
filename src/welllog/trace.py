@@ -76,7 +76,7 @@ def _best_path(score: np.ndarray, max_step: int = 8,
 
 def trace_track(gray: np.ndarray, x0: int, x1: int, curves: int = 1,
                 max_step: int = 8, suppression_radius: int = 5,
-                window_size: int = 1600, overlap: int = 64) -> list[dict]:
+                window_size: int = 1664, overlap: int = 64) -> list[dict]:
     if not (0 <= x0 < x1 <= gray.shape[1]):
         raise ValueError("Track ROI must satisfy 0 <= x0 < x1 <= image width")
     if curves < 1:
@@ -127,7 +127,7 @@ def trace_track(gray: np.ndarray, x0: int, x1: int, curves: int = 1,
 
 def trace_image(path: str | Path, tracks: Iterable[tuple[int, int]],
                 curves_per_track: int = 1, max_step: int = 8,
-                window_size: int = 1600, overlap: int = 64) -> dict:
+                window_size: int = 1664, overlap: int = 64) -> dict:
     gray = load_gray(path)
     output_tracks = []
     for track_index, (x0, x1) in enumerate(tracks):
@@ -172,7 +172,7 @@ def main() -> None:
                         help="Track ROI as pixel range X0:X1; may be repeated")
     parser.add_argument("--curves", type=int, default=1, help="Curves to extract per track")
     parser.add_argument("--max-step", type=int, default=8)
-    parser.add_argument("--window-size", type=int, default=1600)
+    parser.add_argument("--window-size", type=int, default=1664)
     parser.add_argument("--overlap", type=int, default=64)
     parser.add_argument("--output", default="outputs/traces.json")
     parser.add_argument("--overlay", help="Optional QA overlay image path (PNG/JPEG)")
