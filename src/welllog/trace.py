@@ -41,12 +41,14 @@ def evidence_map(gray: np.ndarray) -> np.ndarray:
 
 
 def _best_path(score: np.ndarray, max_step: int = 8,
-               slope_penalty: float = 0.035) -> tuple[np.ndarray, np.ndarray]:
+               slope_penalty: float = 0.035, start_x: int | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Find a high-evidence continuous path; score shape is depth x width."""
     height, width = score.shape
     if height == 0 or width == 0:
         raise ValueError("Empty track ROI")
     previous = score[0].astype(np.float32)
+    if start_x is not None:
+        previous -= 0.035 * np.abs(np.arange(width, dtype=np.float32) - int(start_x))
     back = np.zeros((height, width), dtype=np.uint16)
     x = np.arange(width)
     for y in range(1, height):
@@ -73,39 +75,67 @@ def _best_path(score: np.ndarray, max_step: int = 8,
 
 
 def trace_track(gray: np.ndarray, x0: int, x1: int, curves: int = 1,
-                max_step: int = 8, suppression_radius: int = 5) -> list[dict]:
+                max_step: int = 8, suppression_radius: int = 5,
+                window_size: int = 1600, overlap: int = 64) -> list[dict]:
     if not (0 <= x0 < x1 <= gray.shape[1]):
         raise ValueError("Track ROI must satisfy 0 <= x0 < x1 <= image width")
     if curves < 1:
         raise ValueError("curves must be >= 1")
+    if window_size < 2 or overlap < 0 or overlap >= window_size:
+        raise ValueError("window_size must be >= 2 and overlap must be in [0, window_size)")
     roi = gray[:, x0:x1]
-    score = evidence_map(roi)
+    height = roi.shape[0]
+    stride = window_size - overlap
+    points_by_curve: list[list[list[int]]] = [[] for _ in range(curves)]
+    confidence_by_curve: list[list[float]] = [[] for _ in range(curves)]
+    previous_by_curve: list[tuple[np.ndarray, int] | None] = [None] * curves
+
+    # The official metric evaluates aligned 1,600-row windows. Chunking keeps
+    # peak DP memory bounded for scans that exceed 100k rows. A 64-row overlap
+    # and previous-window anchor reduce visible jumps at chunk boundaries.
+    for window_index, y0 in enumerate(range(0, height, stride)):
+        y1 = min(height, y0 + window_size)
+        score = evidence_map(roi[y0:y1])
+        for curve_index in range(curves):
+            previous = previous_by_curve[curve_index]
+            anchor_x = None
+            if previous is not None:
+                previous_path, previous_y0 = previous
+                anchor_index = y0 - previous_y0
+                if 0 <= anchor_index < len(previous_path):
+                    anchor_x = int(previous_path[anchor_index])
+            path, confidence = _best_path(score, max_step=max_step, start_x=anchor_x)
+            emit_from = 0 if window_index == 0 else min(overlap, len(path))
+            for local_y in range(emit_from, len(path)):
+                points_by_curve[curve_index].append([int(path[local_y] + x0), int(y0 + local_y)])
+                confidence_by_curve[curve_index].append(float(confidence[local_y]))
+            previous_by_curve[curve_index] = (path, y0)
+            for local_y, x in enumerate(path):
+                left = max(0, int(x) - suppression_radius)
+                right = min(score.shape[1], int(x) + suppression_radius + 1)
+                score[local_y, left:right] = 0
+
     results = []
     for curve_index in range(curves):
-        path, confidence = _best_path(score, max_step=max_step)
-        points = [[int(x + x0), int(y)] for y, x in enumerate(path)]
+        confidences = confidence_by_curve[curve_index]
         results.append({
             "curve_id": curve_index,
-            "points": points,
-            "mean_confidence": float(np.mean(confidence)),
+            "points": points_by_curve[curve_index],
+            "mean_confidence": float(np.mean(confidences)) if confidences else 0.0,
         })
-        # Prevent the next extraction from returning the same curve.
-        for y, x in enumerate(path):
-            left = max(0, int(x) - suppression_radius)
-            right = min(score.shape[1], int(x) + suppression_radius + 1)
-            score[y, left:right] = 0
     return results
 
-
 def trace_image(path: str | Path, tracks: Iterable[tuple[int, int]],
-                curves_per_track: int = 1, max_step: int = 8) -> dict:
+                curves_per_track: int = 1, max_step: int = 8,
+                window_size: int = 1600, overlap: int = 64) -> dict:
     gray = load_gray(path)
     output_tracks = []
     for track_index, (x0, x1) in enumerate(tracks):
         output_tracks.append({
             "track_id": track_index,
             "x_range": [int(x0), int(x1)],
-            "curves": trace_track(gray, x0, x1, curves_per_track, max_step),
+            "curves": trace_track(gray, x0, x1, curves_per_track, max_step,
+                                  window_size=window_size, overlap=overlap),
         })
     return {
         "image": Path(path).name,
@@ -142,10 +172,13 @@ def main() -> None:
                         help="Track ROI as pixel range X0:X1; may be repeated")
     parser.add_argument("--curves", type=int, default=1, help="Curves to extract per track")
     parser.add_argument("--max-step", type=int, default=8)
+    parser.add_argument("--window-size", type=int, default=1600)
+    parser.add_argument("--overlap", type=int, default=64)
     parser.add_argument("--output", default="outputs/traces.json")
     parser.add_argument("--overlay", help="Optional QA overlay image path (PNG/JPEG)")
     args = parser.parse_args()
-    result = trace_image(args.image, args.track, args.curves, args.max_step)
+    result = trace_image(args.image, args.track, args.curves, args.max_step,
+                         args.window_size, args.overlap)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, separators=(",", ":")))
