@@ -28,7 +28,7 @@ pytest -q
 ```bash
 python -m welllog.trace path/to/well.png --track 120:280 --curves 1 --output outputs/traces.json --overlay outputs/overlay.png
 ```
-Track boundaries are manual pixel x-ranges. Use the overlay for human QA; an attractive overlay is not a metric score.
+Track boundaries are manual pixel x-ranges. Long tracks are processed in overlapping 1,664-row windows with a 64-row seam and a 1,600-row stride, keeping DP memory bounded while anchoring each new window to the prior path. Tune --window-size and --overlap only with validation. Use the overlay for human QA; an attractive overlay is not a metric score.
 
 ## Build the official submission
 The submission builder expects a JSON object keyed by exact IDs from Kaggle sample_submission.csv. Each value is a list of curves; each curve is a list of [x, y] pairs. Use null between disconnected segments.
