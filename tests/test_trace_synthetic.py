@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from welllog.trace import trace_track
+from welllog.trace import render_overlay, trace_track
 
 
 def _synthetic_log(height=180, width=120):
@@ -9,7 +9,6 @@ def _synthetic_log(height=180, width=120):
     for y in range(height):
         x = int(55 + 12 * np.sin(y / 24))
         image[y, max(0, x - 1):x + 2] = 25
-    # Add grid lines that should not dominate the extracted path.
     image[30::30, :] = 205
     return image
 
@@ -32,3 +31,12 @@ def test_invalid_roi_and_curve_count_are_rejected():
         trace_track(image, 40, 40)
     with pytest.raises(ValueError):
         trace_track(image, 10, 90, curves=0)
+
+
+def test_overlay_renders_trace_on_original_image():
+    image = _synthetic_log()
+    curves = trace_track(image, 20, 100)
+    overlay = render_overlay(image, {"tracks": [{"curves": curves}]})
+    assert overlay.shape == (image.shape[0], image.shape[1], 3)
+    x, y = curves[0]["points"][80]
+    assert not np.array_equal(overlay[y, x], np.repeat(image[y, x], 3))
