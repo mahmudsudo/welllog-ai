@@ -114,6 +114,19 @@ def trace_image(path: str | Path, tracks: Iterable[tuple[int, int]],
     }
 
 
+def render_overlay(gray: np.ndarray, result: dict) -> np.ndarray:
+    """Render extracted polylines over a grayscale image for human QA."""
+    canvas = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    palette = [(40, 220, 120), (40, 170, 245), (220, 90, 220), (245, 210, 50)]
+    for track in result.get("tracks", []):
+        for curve in track.get("curves", []):
+            points = np.asarray(curve.get("points", []), dtype=np.int32)
+            if points.ndim == 2 and points.shape[0] >= 2 and points.shape[1] == 2:
+                color = palette[int(curve.get("curve_id", 0)) % len(palette)]
+                cv2.polylines(canvas, [points.reshape((-1, 1, 2))], False, color, 2, cv2.LINE_AA)
+    return canvas
+
+
 def parse_track(value: str) -> tuple[int, int]:
     try:
         left, right = value.split(":", 1)
@@ -130,12 +143,20 @@ def main() -> None:
     parser.add_argument("--curves", type=int, default=1, help="Curves to extract per track")
     parser.add_argument("--max-step", type=int, default=8)
     parser.add_argument("--output", default="outputs/traces.json")
+    parser.add_argument("--overlay", help="Optional QA overlay image path (PNG/JPEG)")
     args = parser.parse_args()
     result = trace_image(args.image, args.track, args.curves, args.max_step)
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, separators=(",", ":")))
     print(f"Wrote {output}")
+    if args.overlay:
+        overlay = render_overlay(load_gray(args.image), result)
+        overlay_path = Path(args.overlay)
+        overlay_path.parent.mkdir(parents=True, exist_ok=True)
+        if not cv2.imwrite(str(overlay_path), overlay):
+            raise RuntimeError(f"Could not write overlay to {overlay_path}")
+        print(f"Wrote {overlay_path}")
 
 
 if __name__ == "__main__":
