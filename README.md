@@ -14,6 +14,17 @@ The pipeline must not invent curves to fill ambiguous regions. Keep model infere
 ## Competition data
 Competition data is subject to Kaggle's terms and competition-specific use restrictions. Do not commit source images, annotations, or derived private data. Download data through the authorized Kaggle competition interface.
 
+## Current baseline
+
+The repository includes a deterministic dynamic-programming tracer and a CLI that exports pixel-coordinate polylines as JSON. The current baseline assumes a dark curve on a light track; it is not a trained multi-curve model and must be validated against official competition data before claiming a score.
+
+```bash
+pip install -e . pytest Pillow
+python -m welllog.cli path/to/track.png --max-step 4 --smoothness 2 --output trace.json
+```
+
+The `welllog.trace_curve(matrix)` API accepts a rectangular grayscale matrix (0=black, 255=white) and returns points, confidence, and mean path cost.
+
 ## Setup
 ```bash
 python -m venv .venv && source .venv/bin/activate
