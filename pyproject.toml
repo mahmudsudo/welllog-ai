@@ -13,6 +13,7 @@ eval = ["pandas>=2.0", "scipy>=1.11"]
 
 [project.scripts]
 welllog-submit = "welllog.submission:main"
+welllog-batch = "welllog.batch:main"
 welllog-validate = "welllog.validate:main"
 
 [tool.pytest.ini_options]
