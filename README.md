@@ -30,6 +30,30 @@ python -m welllog.trace path/to/well.png --track 120:280 --curves 1 --output out
 ```
 Track boundaries are manual pixel x-ranges. Long tracks are processed in overlapping 1,664-row windows with a 64-row seam and a 1,600-row stride, keeping DP memory bounded while anchoring each new window to the prior path. Tune --window-size and --overlap only with validation. Use the overlay for human QA; an attractive overlay is not a metric score.
 
+
+## Batch inference
+
+Create a manifest keyed by the exact sample IDs. Each entry contains an image path, manual track x-ranges, and optionally the number of curves per track:
+
+```json
+{
+  "well-001": {
+    "image": "well-001.png",
+    "tracks": [[120, 280], [410, 590]],
+    "curves_per_track": 2
+  }
+}
+```
+
+Then run:
+
+```bash
+welllog-batch --manifest wells.json --image-root /path/to/test/images --output outputs/predictions.json
+welllog-submit --sample /path/to/sample_submission.csv --predictions outputs/predictions.json --output submission.csv.zip
+```
+
+This batch runner does not infer track boundaries automatically. The manifest must be created from the image layout or supplied annotations; validate every ROI and inspect representative overlays before submitting.
+
 ## Build the official submission
 The submission builder expects a JSON object keyed by exact IDs from Kaggle sample_submission.csv. Each value is a list of curves; each curve is a list of [x, y] pairs. Use null between disconnected segments.
 ```bash
