@@ -12,5 +12,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -e . -r requirements.txt
+      - run: pip install -e ".[eval]" -r requirements.txt
+      - run: python -m compileall -q src
       - run: pytest -q
