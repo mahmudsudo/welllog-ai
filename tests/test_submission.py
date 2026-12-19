@@ -21,3 +21,9 @@ def test_rejects_non_integer_points(tmp_path):
     sample=tmp_path/"sample.csv"; sample.write_text("id,curves\n001,[]\n")
     pred=tmp_path/"pred.json"; pred.write_text('{"001":[[[1.5,2]]]}')
     with pytest.raises(ValueError,match="whole pixels"): build_submission(sample,pred,tmp_path/"out.zip")
+
+def test_rejects_curve_longer_than_official_limit(tmp_path):
+    sample=tmp_path/"sample.csv"; sample.write_text("id,curves\n001,[]\n")
+    pred=tmp_path/"pred.json"; pred.write_text('{"001":[[[0,0],[1000000,0],[0,0],[1000000,0]]]}')
+    with pytest.raises(ValueError,match="2 million pixels"):
+        build_submission(sample,pred,tmp_path/"out.zip")
