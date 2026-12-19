@@ -8,8 +8,12 @@ version = "0.2.0"
 description = "Reproducible curve tracing and submission tools for scanned well logs"
 requires-python = ">=3.10"
 
+[project.optional-dependencies]
+eval = ["pandas>=2.0", "scipy>=1.11"]
+
 [project.scripts]
 welllog-submit = "welllog.submission:main"
+welllog-validate = "welllog.validate:main"
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
