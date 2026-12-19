@@ -38,7 +38,7 @@ python -m welllog.submission --sample /path/sample_submission.csv --predictions 
 Wells without predictions are included with empty arrays, preserving sample ID order. The ZIP contains exactly one file named submission.csv.
 
 ## Data and reproducibility
-Download competition data only through the authorized Kaggle competition/dataset interface. The dataset is for competition participation, academic research and education; do not reuse it commercially or commit scans/annotations. Keep data outside Git. Record dataset version, validation split, model/configuration and exact Curve-PQ score for every experiment. Do not report a score unless the official evaluator produced it.
+Download competition data only through the authorized Kaggle competition/dataset interface. The dataset is for competition participation, academic research and education; do not reuse it commercially or commit scans/annotations. Keep data outside Git. Record dataset version, validation split, model/configuration and exact Curve-PQ score for every experiment. Install optional evaluation dependencies with `pip install -e ".[eval]"`. Then run `welllog-validate --truth train_curves_b12.csv --predictions submission.csv.zip --metric-dir /path/to/official/tools`. The metric directory must contain the official `metric.py` and its required native dependencies. Do not report a score unless the official evaluator produced it.
 
 ## Known limitations
 - Track ROIs are manual; automatic track/curve detection is not implemented.
