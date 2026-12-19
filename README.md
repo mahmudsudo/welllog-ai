@@ -2,40 +2,67 @@
 
 A reproducible computer-vision pipeline for turning scanned raster well logs into continuous curve polylines. The competition target is the ROGII Wellbore Curves Recognition task, evaluated with Curve-PQ against professional annotations.
 
-## Approach
-1. Load the competition image and preserve original pixel coordinates.
-2. Detect track boundaries and remove grid/text interference conservatively.
-3. Extract candidate curve pixels with color/contrast and morphology features.
-4. Link candidates into continuous polylines using continuity, slope, and gap penalties.
-5. Export the exact competition submission schema and render overlays for QA.
-
-The pipeline must not invent curves to fill ambiguous regions. Keep model inference, post-processing, and evaluation reproducible.
-
-## Competition data
-Competition data is subject to Kaggle's terms and competition-specific use restrictions. Do not commit source images, annotations, or derived private data. Download data through the authorized Kaggle competition interface.
-
 ## Current baseline
 
-The repository includes a deterministic dynamic-programming tracer and a CLI that exports pixel-coordinate polylines as JSON. The current baseline assumes a dark curve on a light track; it is not a trained multi-curve model and must be validated against official competition data before claiming a score.
+The repository contains a deterministic grayscale image pipeline:
+1. Load a raster image and preserve original pixel coordinates.
+2. Extract dark curve evidence using local contrast.
+3. Suppress long horizontal grid strokes.
+4. Trace continuous paths with dynamic programming and bounded slope changes.
+5. Export polylines as JSON and optionally render a visual QA overlay.
 
-```bash
-pip install -e . pytest Pillow
-python -m welllog.cli path/to/track.png --max-step 4 --smoothness 2 --output trace.json
-```
-
-The `welllog.trace_curve(matrix)` API accepts a rectangular grayscale matrix (0=black, 255=white) and returns points, confidence, and mean path cost.
+This is a classical CV baseline, not a trained multi-curve model. It assumes dark curves on a light background and must be validated against the official competition dataset before any score or accuracy claim.
 
 ## Setup
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
+pip install -e .
+pytest -q
 ```
 
-## Reproducibility
-- Fixed seeds and explicit configuration.
-- Separate train/inference/post-processing commands.
-- Save per-image overlays and intermediate masks.
-- Record validation metrics and exact dataset version.
+## Run
 
-## Status
-Initial project scaffold. Final submission must be tested against the official Curve-PQ metric and the official Kaggle submission schema.
+Track coordinates are pixel columns in the original image. Repeat --track for multiple tracks.
+
+```bash
+python -m welllog.trace path/to/well-log.png \
+  --track 120:280 \
+  --track 310:470 \
+  --curves 1 \
+  --max-step 8 \
+  --output outputs/traces.json \
+  --overlay outputs/overlay.png
+```
+
+The JSON contains image dimensions, track ranges, curve IDs, pixel-coordinate points, and a mean evidence confidence score. The overlay is intended for human QA; it is not a competition submission file unless the official schema explicitly accepts it.
+
+## API
+
+```python
+from welllog.trace import load_gray, trace_track, render_overlay
+
+gray = load_gray("well-log.png")
+curves = trace_track(gray, x0=120, x1=280, curves=1)
+```
+
+## Competition data and claims
+
+Competition data is subject to Kaggle's terms and competition-specific use restrictions. Download data through the authorized competition interface. Do not commit source images, annotations, or derived private data. No Curve-PQ score is claimed until the official validation set and evaluator have been run.
+
+## Known limitations
+
+- Track boundaries are supplied manually; automatic track detection is not implemented.
+- The current evidence model is tuned for dark curves on light paper.
+- Text, vertical grid lines, overlapping curves, and broken/low-contrast traces can cause errors.
+- Confidence is raw local image evidence, not a calibrated probability.
+- Multiple-curve extraction uses iterative suppression and needs validation against annotated examples.
+
+## Reproducibility
+
+- Deterministic algorithm and explicit CLI parameters.
+- Pixel coordinates remain in the original image coordinate system.
+- Synthetic regression tests cover path accuracy, invalid ROIs, and overlay rendering.
+- Keep dataset version, validation configuration, and evaluator output with any reported metric.
