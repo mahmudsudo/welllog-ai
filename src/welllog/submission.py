@@ -1,6 +1,6 @@
 """Build the official ROGII Curve-PQ CSV/ZIP from per-well polyline predictions."""
 from __future__ import annotations
-import argparse, csv, io, json, zipfile
+import argparse, csv, io, json, math, zipfile
 from pathlib import Path
 
 def normalize_curves(value, well_id):
@@ -11,8 +11,11 @@ def normalize_curves(value, well_id):
     for ci, curve in enumerate(value):
         if not isinstance(curve, list): raise ValueError(f"{well_id}: curve {ci} must be a list")
         points = []
+        curve_length = 0.0
+        previous = None
         for point in curve:
-            if point is None: points.append(None); continue
+            if point is None:
+                points.append(None); previous = None; continue
             if isinstance(point, dict): x, y = point.get("x"), point.get("y")
             elif isinstance(point, (list, tuple)) and len(point) == 2: x, y = point
             else: raise ValueError(f"{well_id}: invalid point in curve {ci}")
@@ -21,7 +24,11 @@ def normalize_curves(value, well_id):
             except (TypeError, ValueError) as exc: raise ValueError(f"{well_id}: coordinates must be integers") from exc
             if xi != x or yi != y or min(xi, yi) < 0 or max(xi, yi) > 1_000_000:
                 raise ValueError(f"{well_id}: coordinates must be whole pixels in [0, 1000000]")
-            points.append([xi, yi]); count += 1
+            if previous is not None:
+                curve_length += math.hypot(xi - previous[0], yi - previous[1])
+                if curve_length > 2_000_000:
+                    raise ValueError(f"{well_id}: curve {ci} exceeds 2 million pixels")
+            points.append([xi, yi]); previous = (xi, yi); count += 1
         output.append(points)
     if count > 5_000_000: raise ValueError(f"{well_id}: more than 5 million points")
     return output
